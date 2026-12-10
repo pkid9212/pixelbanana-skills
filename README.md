@@ -9,6 +9,12 @@ Two Claude Code skills that make real pixel art with Nano Banana (Gemini image g
 
 `pixelbanana-anim` reuses the tools of `pixelbanana`, so install both.
 
+| 16×16 | 32×32 | 64×64 | 128×128 | 256×256 |
+|---|---|---|---|---|
+| ![bow 16](docs/bow/bow_16.png) | ![bow 32](docs/bow/bow_32.png) | ![bow 64](docs/bow/bow_64.png) | ![bow 128](docs/bow/bow_128.png) | ![bow 256](docs/bow/bow_256.png) |
+
+*Made by `pixelbanana` with the subject "a wooden recurve bow with a taut string" at each size, one Gemini request each, all on grid. Shown scaled to the same width; the 64 and 256 results were mirrored along the diagonal so all five face the same way.*
+
 | Walk (4 frames) | Attack (4 frames) |
 |---|---|
 | ![walk](docs/walk.gif) | ![attack](docs/attack.gif) |

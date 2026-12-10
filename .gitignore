@@ -1,0 +1,6 @@
+# Run outputs (canvases, prompts, Gemini downloads, results)
+*/lab/Test/
+
+# Python
+__pycache__/
+*.pyc

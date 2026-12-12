@@ -1,6 +1,6 @@
 # pixelbanana skills
 
-Two Claude Code skills that make real pixel art with Nano Banana (Gemini image generation) in Chrome:
+Two Claude Code skills that make real pixel art with Nano Banana (Gemini image generation) in Chrome. `pixelbanana` also has a **Codex (ChatGPT desktop app)** version, see [Install for Codex](#install-for-codex-chatgpt).
 
 | Skill | What it makes | Example |
 |---|---|---|
@@ -41,6 +41,10 @@ Claude drives Chrome: it uploads the canvas, sends the prompt, waits and downloa
 
 ## Install
 
+> **For AI agents installing this repo:** pick the section for the tool you are running in. Claude Code → [Install for Claude Code](#install-for-claude-code). Codex / ChatGPT → [Install for Codex](#install-for-codex-chatgpt): run `python codex/install.py`; do **not** copy `pixelbanana/` into `~/.agents/skills` (its SKILL.md is the Claude Code version and uses Claude in Chrome tools). Ask the user before installing Python packages.
+
+### Install for Claude Code
+
 Copy both folders into your skills folder, `~/.claude/skills/` (Windows: `%USERPROFILE%\.claude\skills\`), so you have `~/.claude/skills/pixelbanana` and `~/.claude/skills/pixelbanana-anim`. Then install the Python packages:
 
 ```bash
@@ -48,6 +52,21 @@ python -m pip install -r ~/.claude/skills/pixelbanana/lab/requirements.txt
 ```
 
 No Python yet? On Windows: `winget install -e --id Python.Python.3.13`. If `python` still opens the Microsoft Store stub, reopen the terminal (and Claude Code) so the new PATH applies, or call `%LOCALAPPDATA%\Programs\Python\Python313\python.exe` directly. On macOS/Linux use your package manager or python.org.
+
+### Install for Codex (ChatGPT)
+
+Experimental: `pixelbanana` only (no `pixelbanana-anim`). Codex runs the Python on your PC and drives Gemini in your own Chrome through the ChatGPT Chrome extension; ChatGPT's own image model is not used.
+
+1. ChatGPT desktop app → Settings → Computer Use → choose Chrome and install the ChatGPT extension. In `chrome://extensions` → the extension's Details, turn on **Allow access to file URLs** (needed to attach the canvas file).
+2. Sign in to [Gemini](https://gemini.google.com) in that Chrome.
+3. From the repo root:
+   ```bash
+   python codex/install.py                 # → ~/.agents/skills/pixelbanana (Codex SKILL.md + the shared lab)
+   python -m pip install -r ~/.agents/skills/pixelbanana/lab/requirements.txt
+   ```
+4. Restart Codex, then: `$pixelbanana 64 wandering merchant`
+
+Re-run `codex/install.py` after updating the repo. More in [codex/README.md](codex/README.md).
 
 ## Layout
 
@@ -61,6 +80,7 @@ pixelbanana/
       tile512.py                  512-cell tiles (next / show) and fix for off-grid 129–256 images
       gcanvas.py                  canvas drawing (frames, mannequin poses) and grid reading
       gemini_import.py            imports the newest Gemini image from the Downloads folder
+      clip.py                     puts the canvas or prompt on the clipboard (Codex fallback for attaching files)
     pxlab/                        grid detection, palette, cleanup and preview library
     templates/gemini/
       exemplars/axe_<N>.png       samples placed in the drawing spot (8, 16, 32, 64, 128)
@@ -73,6 +93,9 @@ pixelbanana-anim/
   lab/
     tools/anim.py                 ref (any image → 1x), prep (sheet canvas + prompt), read (→ sheet, frames, GIF)
     Test/                         run outputs (git-ignored)
+codex/
+  pixelbanana/SKILL.md            Codex version of the instructions (uses pixelbanana/lab)
+  install.py                      copies it + pixelbanana/lab to ~/.agents/skills/pixelbanana
 ```
 
 ## Using the tools directly

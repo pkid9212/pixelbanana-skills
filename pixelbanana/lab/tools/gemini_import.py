@@ -12,7 +12,7 @@ from PIL import Image
 
 LAB = Path(__file__).resolve().parent.parent
 WORK = Path(os.environ.get("PIXELBANANA_WORK") or LAB / "Test")   # run outputs go under lab/Test (pixelbanana-anim points this at its own folder)
-DL = Path.home() / "Downloads"
+DL = Path(os.environ.get("PIXELBANANA_DOWNLOADS") or Path.home() / "Downloads")   # the browser's download folder
 
 
 def main() -> None:

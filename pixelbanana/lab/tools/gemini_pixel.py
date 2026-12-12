@@ -19,6 +19,7 @@ N and the canvas (Gemini returns 1024–2048 px images):
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ from PIL import Image
 
 LAB = Path(__file__).resolve().parent.parent
 PY = sys.executable
-WORK = LAB / "Test"                          # all run outputs go under lab/Test
+WORK = Path(os.environ.get("PIXELBANANA_WORK") or LAB / "Test")   # run outputs go under lab/Test (PIXELBANANA_WORK overrides it)
 TPL = WORK / "templates" / "gemini"          # canvases and specs (.json)
 OUT = WORK / "out" / "gemini" / "pixel"      # read results
 PROMPTS = WORK / "prompts" / "canvas"        # prompts

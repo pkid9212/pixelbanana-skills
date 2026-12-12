@@ -15,6 +15,7 @@ Method:
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -24,7 +25,7 @@ import numpy as np
 from PIL import Image
 
 L = Path(__file__).resolve().parent.parent
-WORK = L / "Test"                        # all run outputs go under lab/Test
+WORK = Path(os.environ.get("PIXELBANANA_WORK") or L / "Test")   # run outputs go under lab/Test (PIXELBANANA_WORK overrides it)
 T = WORK / "templates" / "gemini"        # canvases and specs
 P = WORK / "out" / "gemini" / "pixel"    # read results and tile job state
 PROMPTS = WORK / "prompts" / "canvas"

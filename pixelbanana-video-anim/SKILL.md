@@ -59,10 +59,10 @@ python "$VA/tools/vanim.py" read <name> [--image <PNG>]
 ```
 `read` uses pixelbanana-anim's grid reader: an image off the grid, with split cells, an empty frame, or several directions much taller than the character is `REJECTED` → `vanim.py show <name> grid` and resend in a new tab and chat. It also checks facing: each right-column frame (NE, E, SE) must match the **mirror** of its left-column partner (`facing E/W: difference as drawn 0.78, mirrored 0.04` is right; drawn < mirrored = both face the same way → `REJECTED`). On success it maps every direction onto one palette and makes the 4x2 video start image and prompt (`--layout 3x3` makes the old 3x3 one instead: centre idle, 8 directions walk, no idle per direction). Open `grid_x6.png` with Read: same outfit and colours as the centre, N a back view, S a front view. Trust the facing numbers over a glance at the small preview (a 6x preview of 23-cell side views was misread once; a side-by-side render of `dirs/W.png` and `dirs/E.png` settled it). A different character → resend the grid stage.
 
-## 3. Video (Gemini 동영상 만들기)
+## 3. Video (Gemini 동영상 만들기 / Create video)
 
 `read` prints `[video] start image` and `[video] prompt file` (in `Test/upload/`). In a **new tab** at `https://gemini.google.com/u/<N>/app`:
-1. Turn on video creation: open `업로드 및 도구` and click `동영상 만들기` (script below). The prompt box then shows `동영상을 설명하세요.` with a `동영상` chip and a `가로` (landscape) aspect button: keep `가로`. `no button` → the account cannot make videos: tell the user.
+1. Turn on video creation: open `업로드 및 도구` (Upload & tools) and click `동영상 만들기` (Create video) (script below). The prompt box then shows `동영상을 설명하세요.` (Describe your video) with a `동영상` (Videos) chip and a `가로` (Landscape) aspect button: keep `가로` / Landscape. `no button` → the account cannot make videos: tell the user.
 2. Add the file input (after turning on video mode), upload the start image + prompt file, run the send script with the video `MARK`/`END`.
 3. Wait: "I'm generating your video…" then "Your video is ready!" (about 1.5 minutes in the Dec 2026 run). Status check:
    ```js
@@ -71,7 +71,7 @@ python "$VA/tools/vanim.py" read <name> [--image <PNG>]
    Daily video limits are small: on a limit message, stop and tell the user when it resets; never resend in a loop.
 4. Download the MP4 (`gemini_generated_video_*.mp4`):
    ```js
-   const b=[...document.querySelectorAll('model-response button')].find(b=>(b.getAttribute('aria-label')||'')==='동영상 다운로드');b?(b.click(),'clicked'):'none'
+   const b=[...document.querySelectorAll('model-response button')].find(b=>/^(동영상 다운로드|Download video)$/.test(b.getAttribute('aria-label')||''));b?(b.click(),'clicked'):'none'
    ```
    Check that a new `.mp4` is in Downloads within ~15 s.
 
@@ -106,15 +106,15 @@ const imgs=fs.filter(f=>f.type.startsWith('image/'));const txt=fs.find(f=>f.name
 for(const f of imgs){const dt=new DataTransfer();dt.items.add(f);ed.focus();ed.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(5000);}
 document.getElementById('lab-file-input').style.display='none';const P=(await txt.text()).trim();ed.focus();document.execCommand('selectAll');document.execCommand('insertText',false,P);await w(800);
 const t=ed.innerText.trim();const ok=t.includes(MARK)&&t.endsWith(END);
-if(ok){[...document.querySelectorAll('button')].find(b=>/보내기/.test(b.getAttribute('aria-label')||'')).click()}(ok?'sent ':'check ')+imgs.map(f=>f.name).join(',')
+if(ok){[...document.querySelectorAll('button')].find(b=>/보내기|Send message/.test(b.getAttribute('aria-label')||'')).click()}(ok?'sent ':'check ')+imgs.map(f=>f.name).join(',')
 ```
 Video mode on:
 ```js
 const w=ms=>new Promise(r=>setTimeout(r,ms));
-[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').includes('업로드 및 도구')).click();await w(1500);
+[...document.querySelectorAll('button')].find(b=>/업로드 및 도구|Upload & tools/.test(b.getAttribute('aria-label')||'')).click();await w(1500);
 const b=[...document.querySelectorAll('button,[role=menuitem],[role=menuitemcheckbox]')].find(e=>/동영상 만들기|Create video/.test(e.innerText)&&e.offsetParent);b&&b.click();await w(1500);b?b.innerText:'no button'
 ```
-Image download: pixelbanana-anim's download script (`옵션 더보기` → `다운로드`/`이미지 다운로드`).
+Image download: pixelbanana-anim's download script (`옵션 더보기` → `다운로드`/`이미지 다운로드`, or `Download full size image` in English).
 
 ## Notes
 

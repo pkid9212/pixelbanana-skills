@@ -51,7 +51,7 @@ Prints the canvas and prompt paths and the prompt. For N = 512 the name becomes 
 
 ## 2. Draw it in Gemini (Chrome)
 
-Work by screenshot, click and typing. Gemini may be in Korean: 업로드 및 도구 / 파일 업로드 = upload, 이미지 만들기 = create image, 보내기 = send, 다운로드 = download, 나중에 = later.
+Work by screenshot, click and typing. Gemini may be in Korean or English: 업로드 및 도구 / 파일 업로드 = Upload & tools / Upload files, 이미지 만들기 = Create image, 보내기 = Send message, 다운로드 = Download (English: the image's own Download full size image button), 나중에 = Not now.
 
 **One image = one tab:** Chrome can silently block a second download from the same tab. Close tabs only after all downloads are done.
 
@@ -65,7 +65,7 @@ Work by screenshot, click and typing. Gemini may be in Korean: 업로드 및 도
    - Error message: send the same canvas once more **in a new tab and a new chat**. If it fails twice, stop and tell the user. For N ≤ 83, offer `--exemplar proven`.
    - Signed out, or the chat list is empty: do not retry; ask the user to sign in.
    - Text only, no image: send "Please generate the image." once.
-   - **Image limit** ("…as soon as your limit resets", or "한도에 도달함 · ○시 ○분에 초기화됩니다"): do not resend; tell the user when it resets.
+   - **Image limit** ("…as soon as your limit resets", or in Korean "한도에 도달함 · ○시 ○분에 초기화됩니다"): do not resend; tell the user when it resets.
 5. Download only the generated image (`Gemini_Generated_Image_*.png`, to the Downloads folder): close an upgrade dialog if one covers the page (**Later** / 나중에), click the **⋯** at the image's top-right, take a screenshot, then click **Download** where it actually is. If the full-screen viewer opens instead, use its own top-right ⋯ → Download. No new file within 30 s: open the chat URL in a new tab and download there.
 6. Run step 3 **within 3 minutes**, one image at a time. If Chrome saves somewhere other than `~/Downloads`, set `PIXELBANANA_DOWNLOADS` to that folder, or pass the file with `--image`.
 

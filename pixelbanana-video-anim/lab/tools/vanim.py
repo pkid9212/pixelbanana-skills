@@ -442,7 +442,7 @@ def show_video(job, tag=""):
             shutil.copyfile(s_, d_)
         up = up2
     print(f"\n[video] start image: {up[0]}\n[video] prompt file: {up[1]}\n---\n" + (d0 / "video_prompt.txt").read_text(encoding="utf-8"))
-    print(f"\nNext: make the video in Gemini (동영상 만들기), download the MP4, then  python tools/vanim.py pixel {job['name']}"
+    print(f"\nNext: make the video in Gemini (동영상 만들기 / Create video), download the MP4, then  python tools/vanim.py pixel {job['name']}"
           + (f" --tag {tag}" if tag else "") + " [--video <MP4>]")
 
 

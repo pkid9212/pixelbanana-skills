@@ -85,7 +85,7 @@ Prints the canvas (with its result cell size for `OUT_PX`, and a note under 8 px
 Follow the `claude-in-chrome` skill. Load the tools in one call:
 `ToolSearch select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__find,mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__file_upload,mcp__claude-in-chrome__browser_batch,mcp__claude-in-chrome__tabs_close_mcp`
 
-**The scripts below match the Korean Gemini UI labels** (업로드 및 도구 = upload & tools, 이미지 만들기 = create image, 보내기 = send, 다운로드 = download, 나중에 = later). If Gemini is shown in another language, do the same steps by screenshot and click, or adjust the labels.
+**The scripts below match the Gemini UI labels in Korean and in English** (업로드 및 도구 / Upload & tools, 이미지 만들기 / Create image, 보내기 / Send message, 다운로드 / Download, 나중에 / Not now). If Gemini is shown in another language, do the same steps by screenshot and click, or open it in English with `?hl=en` at the end of the URL.
 
 **Tabs.** One image = one tab: Chrome silently blocks a second download from the same tab. Up to 4 tabs can run at once. Close tabs only after **all** downloads are done; closing one midway can dissolve the tab group (if it does, reopen each chat's `location.href` in a new tab).
 
@@ -97,8 +97,8 @@ Follow the `claude-in-chrome` skill. Load the tools in one call:
    If `/image` redirects elsewhere, open `https://gemini.google.com/app` instead and first turn on image creation:
    ```js
    const w=ms=>new Promise(r=>setTimeout(r,ms));
-   [...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').includes('업로드 및 도구')).click();await w(1500);
-   const b=[...document.querySelectorAll('button,[role=menuitem],[role=menuitemcheckbox]')].find(e=>/이미지 만들기/.test(e.innerText)&&e.offsetParent);b&&b.click();await w(1500);b?b.innerText:'no button'
+   [...document.querySelectorAll('button')].find(b=>/업로드 및 도구|Upload & tools/.test(b.getAttribute('aria-label')||'')).click();await w(1500);
+   const b=[...document.querySelectorAll('button,[role=menuitem],[role=menuitemcheckbox]')].find(e=>/이미지 만들기|Create image/.test(e.innerText)&&e.offsetParent);b&&b.click();await w(1500);b?b.innerText:'no button'
    ```
    `no button` means this account cannot create images: tell the user.
 3. `find` "lab template file input", then `file_upload` the canvas (for 512 tiles and `fix`: the first and second images the tool printed, in that order). If `file_upload` refuses the skill folder, copy the canvas into a folder the session can read (the project or the session scratchpad), or ask the user to add `lab/Test` with `/add-dir`. Then paste the files into the prompt box:
@@ -112,7 +112,7 @@ Follow the `claude-in-chrome` skill. Load the tools in one call:
    const P=<prompt text>;const ed=document.querySelector('div.ql-editor[contenteditable="true"]')||document.querySelector('[contenteditable="true"]');
    ed.focus();document.execCommand('selectAll');document.execCommand('insertText',false,P);await new Promise(r=>setTimeout(r,800));
    const t=ed.innerText.trim();const ok=(t.split('attached image is a pixel art canvas').length-1)===1&&t.endsWith('no gradients.');
-   if(ok){[...document.querySelectorAll('button')].find(b=>/보내기/.test(b.getAttribute('aria-label')||'')).click()}ok?'sent':'check the prompt box'
+   if(ok){[...document.querySelectorAll('button')].find(b=>/보내기|Send message/.test(b.getAttribute('aria-label')||'')).click()}ok?'sent':'check the prompt box'
    ```
 5. Wait: usually 1–4 minutes, up to 10. Keep one `browser_batch` under 100 s of waiting and **each `javascript_tool` call under 40 s** (45 s hits a CDP timeout). Status check:
    ```js
@@ -124,8 +124,8 @@ Follow the `claude-in-chrome` skill. Load the tools in one call:
    - Text only, no image: send "Please generate the image." once.
    - **Image limit** ("…as soon as your limit resets", or "한도에 도달함 · ○시 ○분에 초기화됩니다" above the prompt box): image creation is locked for every model. Do not resend; tell the user when it resets.
 6. Download only the generated image (`Gemini_Generated_Image_*.png`, to the Downloads folder):
-   - If an upgrade dialog ("… 잠금 해제") covers the page, close it: `[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='나중에')?.click()`
-   - Click the **`⋯`** button at the image's top-right corner, take a screenshot, then click **다운로드** where it actually is (the page often scrolls; on Google AI plan accounts the item reads **이미지 다운로드**). If the full-screen viewer opens instead, use its own top-right `⋯` → 다운로드.
+   - If an upgrade dialog ("… 잠금 해제") covers the page, close it: `[...document.querySelectorAll('button')].find(b=>/^(나중에|Not now|Maybe later|Later)$/.test(b.innerText.trim()))?.click()`
+   - Click the **`⋯`** button at the image's top-right corner, take a screenshot, then click **다운로드** where it actually is (the page often scrolls; on Google AI plan accounts the item reads **이미지 다운로드**). In English the image has its own **Download full size image** button. If the full-screen viewer opens instead, use its own top-right `⋯` → 다운로드 / Download.
    - No new file within 30 s: that tab is blocked. Open the chat URL in a **new tab** and download there.
    - Run step 3 **within 3 minutes**, one image at a time, and check the imported file is newer than your click; otherwise pass the right file with `--image`.
 7. When every image is downloaded, close the tabs you opened.

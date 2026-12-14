@@ -113,16 +113,17 @@ Do **step 2 of the pixelbanana SKILL.md** (open a tab, file input, upload, paste
   for(const f of imgs){const dt=new DataTransfer();dt.items.add(f);ed.focus();ed.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(5000);}
   document.getElementById('lab-file-input').style.display='none';const P=(await txt.text()).trim();ed.focus();document.execCommand('selectAll');document.execCommand('insertText',false,P);await w(800);
   const t=ed.innerText.trim();const ok=(t.split('attached image is a pixel art canvas').length-1)===1&&t.endsWith('no gradients.');
-  if(ok){[...document.querySelectorAll('button')].find(b=>/보내기/.test(b.getAttribute('aria-label')||'')).click()}(ok?'sent ':'check ')+imgs.map(f=>f.name).join(',')
+  if(ok){[...document.querySelectorAll('button')].find(b=>/보내기|Send message/.test(b.getAttribute('aria-label')||'')).click()}(ok?'sent ':'check ')+imgs.map(f=>f.name).join(',')
   ```
-- **Download** (Gemini UI of Dec 2026: the image's first `옵션 더보기` button, then the menu item `다운로드`, or `이미지 다운로드` on Google AI plan accounts; the script matches both):
+- **Download** (Gemini UI of Dec 2026: in Korean, the image's first `옵션 더보기` button, then the menu item `다운로드`, or `이미지 다운로드` on Google AI plan accounts; in English, the image's own `Download full size image` button; the script handles all of them):
   ```js
-  const w=ms=>new Promise(r=>setTimeout(r,ms));[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='나중에')?.click();
+  const w=ms=>new Promise(r=>setTimeout(r,ms));[...document.querySelectorAll('button')].find(b=>/^(나중에|Not now|Maybe later|Later)$/.test(b.innerText.trim()))?.click();
   const imgs=[...document.querySelectorAll('model-response img')].filter(i=>i.naturalWidth>300);imgs.pop().scrollIntoView({block:'center'});await w(600);
-  [...document.querySelectorAll('model-response button')].filter(b=>(b.getAttribute('aria-label')||'')==='옵션 더보기')[0].click();await w(1200);
-  const it=[...document.querySelectorAll('button,[role=menuitem]')].filter(e=>e.offsetParent&&/^\s*\S*\s*다운로드\s*$/.test(e.innerText));it.length?(it[0].click(),'clicked'):'no item'
+  const full=[...document.querySelectorAll('model-response button')].filter(b=>(b.getAttribute('aria-label')||'')==='Download full size image').pop();
+  if(full){full.click();'clicked'}else{[...document.querySelectorAll('model-response button')].filter(b=>/^(옵션 더보기|Show more options)$/.test(b.getAttribute('aria-label')||''))[0].click();await w(1200);
+  const it=[...document.querySelectorAll('button,[role=menuitem]')].filter(e=>e.offsetParent&&/^\s*\S*\s*(다운로드|Download\b.*)\s*$/.test(e.innerText));it.length?(it[0].click(),'clicked'):'no item'}
   ```
-  `no item`: take a screenshot and click the menu by hand. `clicked` does not always mean a download started: wait, and check that the newest file in Downloads is newer than the click before reading it (`read --image` refuses a file older than the stage's canvas). No new file after ~10 s → screenshot, open the image's `옵션 더보기` menu and click `다운로드` by hand.
+  `no item`: take a screenshot and click the menu by hand. `clicked` does not always mean a download started: wait, and check that the newest file in Downloads is newer than the click before reading it (`read --image` refuses a file older than the stage's canvas). No new file after ~10 s → screenshot, open the image's `옵션 더보기` menu and click `다운로드` by hand (English: `Download full size image`).
 - **Do not close tabs while work remains**: closing even one tab of the group dissolved the whole group, and the tabs left outside it could no longer be used or closed. Open new tabs for each batch; at the very end close them (if the group dissolves, tell the user which tabs to close).
 - "I can create more images as soon as your limit resets": the account's daily image limit is used up (seen after about 60 images in one day on a 2048 px account, Dec 2026). Stop sending, keep the tabs, and tell the user which stages are still to draw; `eight.py show <name> <stage>` prints each again when the limit resets.
 - A new tab lands on `google.com/sorry/...` (Google's unusual-traffic check, seen after many tabs in a row, Dec 2026): never solve or bypass it. Stop opening tabs, tell the user to pass the check in that tab themselves, and continue when they say it is done.

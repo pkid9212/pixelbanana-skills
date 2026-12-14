@@ -5,7 +5,7 @@ Gemini redraws the canvas with the character in every mannequin's pose; the resu
 Needs the pixelbanana skill next to this one (its lab/tools and lab/pxlab are reused).
 
   python tools/anim.py ref  <name> <image> [--height H]          # any image → 1x reference PNG (skip if it is already 1x pixel art)
-  python tools/anim.py prep <name> <1x ref.png> --action walk [--frames 4] [--subject "..."] [--poses p1,p2,...]
+  python tools/anim.py prep <name> <1x ref.png> --action walk [--frames 4] [--subject "..."] [--poses p1,p2,...] [--out-px 1024|2048]
   python tools/anim.py read <name> [--image <downloaded PNG>] [--left] [--ms 150]
 
 Outputs go under lab/Test/: ref/, templates/gemini/ (canvas, spec), prompts/canvas/, gen/gemini/ (download), out/anim/<name>/ (results).
@@ -34,6 +34,7 @@ from pxlab.color import delta_e, rgb_to_oklab  # noqa: E402
 from pxlab.pixelize import pixelize, pixelize_to_height  # noqa: E402
 from pxlab.palette import render_indexed  # noqa: E402
 from pxlab.sheet import contact_strip, save_gif  # noqa: E402
+from pxlab import canvas as pxcanvas  # noqa: E402
 import gcanvas  # noqa: E402
 
 PY = sys.executable
@@ -120,9 +121,10 @@ def poses_for(a):
     return fn(n), desc, view, grounded, ms
 
 
-def layout(slots, fw, fh):
-    """Smallest canvas (largest cells) that fits the slots in rows. Returns (cells, px, rects)."""
-    for cells, px in ((64, 32), (128, 16), (256, 8)):
+def layout(slots, fw, fh, out_px=1024):
+    """Smallest canvas (largest cells) that fits the slots in rows, among those with >= 8 px cells in a result of
+    out_px (4 px only as a fallback). Returns (cells, px, rects)."""
+    for cells, px in pxcanvas.choices(out_px, (64, 128, 256, 512)):
         for rows in range(1, slots + 1):
             cols = math.ceil(slots / rows)
             w, h = cols * fw + (cols - 1) * GAP, rows * fh + (rows - 1) * GAP
@@ -144,36 +146,52 @@ def cmd_prep(a):
     for p in poses:
         base = p[:-2] if p.endswith("_L") else p
         front = base.startswith(("fwalk", "bwalk"))
-        m = gcanvas.mannequin(H, ("fwalk" + base[5:]) if base.startswith("bwalk") else base, front=front)
+        m = gcanvas.mannequin(getattr(a, "stand_height", None) or H, ("fwalk" + base[5:]) if base.startswith("bwalk") else base, front=front)
         sizes.append(m.shape[:2])
     fh = max([H] + [s[0] for s in sizes]) + FOOT + max(2, round(H * 0.08))
     reach = 0.6 if (a.action == "attack" or any(p.startswith("atk") for p in poses)) else 0.25   # room for a swung weapon
     fw = max([Wr] + [s[1] for s in sizes]) + max(4, round(H * reach))
-    plan = layout(len(poses) + 1, fw, fh)
+    plan = layout(len(poses) + 1, fw, fh, a.out_px)
     if plan is None:
-        sys.exit(f"{len(poses)} frames of {fw}x{fh} cells do not fit a 256-cell canvas. Use fewer frames or a smaller reference (ref --height).")
+        sys.exit(f"{len(poses)} frames of {fw}x{fh} cells do not fit a canvas usable with {a.out_px} px results. "
+                 "Use fewer frames or a smaller reference (ref --height).")
     cells, px, rects = plan
+    print(f"canvas {cells} cells ({px} px each uploaded, {pxcanvas.cell_px(cells, a.out_px):g} px in a {a.out_px} px result)")
+    w = pxcanvas.warn(cells, a.out_px)
+    if w:
+        print("Note: " + w)
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / "ref").mkdir(exist_ok=True)
     ref_f = WORK / "ref" / f"{a.name}_ref.png"
     Image.fromarray(ref).save(ref_f)
     out = run([PY, str(PB / "tools" / "gcanvas.py"), "make", a.name, "--cells", f"{cells}x{cells}", "--px", str(px),
                "--rects", ";".join(",".join(map(str, r)) for r in rects), "--guide", ",".join([str(ref_f)] + poses),
-               "--guide-h", str(H), "--foot", str(FOOT)])
+               "--guide-h", str(H), "--foot", str(FOOT)]
+              + (["--mannequin-h", str(a.stand_height)] if getattr(a, "stand_height", None) else []))
     print(out)
     spec_f = TPL / f"{a.name}.json"
     spec = json.loads(spec_f.read_text(encoding="utf-8"))
     spec["anim_job"] = {"ref": str(ref_f), "height": H, "poses": poses, "action": a.action if not a.poses else "custom", "view": view,
-                        "grounded": grounded, "ms": a.ms or ms, "subject": a.subject or ""}
+                        "grounded": grounded, "ms": a.ms or ms, "subject": a.subject or "", "out_px": a.out_px}
     spec_f.write_text(json.dumps(spec, indent=1), encoding="utf-8")
     n = len(poses)
     rows = len({r[1] for r in rects})
     facing = {"side": "facing right, seen from the side", "front": "seen from the front", "back": "seen from the back"}[view]
     who = f" ({a.subject})" if a.subject else ""
+    shading = ""
+    if view == "side":   # the mannequins use three grays for depth: tell Gemini which limb is which
+        lefty = all(p.endswith("_L") for p in poses)
+        near, far = ("left", "right") if lefty else ("right", "left")
+        shading = ("The mannequins are shaded by depth: the lightest gray arm and leg are nearest to the viewer, the middle gray is the torso and head, "
+                   "and the darkest gray arm and leg are farthest from the viewer, behind the body. "
+                   f"Seen from the side like this, the lightest arm and leg are the character's {near.upper()} arm and leg (drawn in front, in the lighter colors) "
+                   f"and the darkest arm and leg are the character's {far.upper()} arm and leg (partly hidden behind the body, in the darker shadow colors); "
+                   "follow the mannequin exactly for which leg is in front and which is behind. ")
     text = (f"The attached image is a pixel art canvas: a {cells} x {cells} grid of square cells, each cell exactly {px} x {px} px, "
             f"drawn as a magenta checkerboard so that every cell is visible. It has {n + 1} light gray frames of {fw} x {fh} cells in {rows} row{'s' if rows > 1 else ''}. "
             f"The top-left frame holds a finished pixel art game character{who}, {H} cells tall: each of its art pixels is one checker cell. "
             f"Each of the other {n} frames holds a flat gray placeholder mannequin showing one pose of a {desc}, in order from left to right and top to bottom. "
+            f"{shading}"
             f"Draw this canvas again as a sprite sheet: the same character in every frame that has a mannequin, {facing}, in that mannequin's pose, "
             f"at the mannequin's place, at the same scale as the top-left character and with its feet on the same row as the mannequin's feet. "
             f"Every frame shows exactly the same character: the same outfit, colors, proportions, outline, hair and equipment as the top-left character; "
@@ -205,7 +223,7 @@ def snap_colors(fr, ref, max_de=10.0):
     return out, int(near.sum())
 
 
-def split_frames(sheet, rects, notes):
+def split_frames(sheet, rects, notes, first=1):
     """Cut the animation frames (all but the first rect). A frame takes every connected blob that overlaps its rect most,
     so a weapon swung past the frame edge stays with its character. All frames get the same window: the rect widened on every side."""
     fg = sheet[..., 3] > 0
@@ -233,7 +251,7 @@ def split_frames(sheet, rects, notes):
     fh = rects[0][3] - rects[0][1]
     E = max(fw, fh) // 2
     out = []
-    for i, (x0, y0, x1, y1) in enumerate(rects[1:], start=1):
+    for i, (x0, y0, x1, y1) in enumerate(rects[first:], start=first):
         win = np.zeros((fh + 2 * E, fw + 2 * E, 4), np.uint8)
         wx0, wy0 = x0 - E, y0 - E
         sx0, sy0, sx1, sy1 = max(0, wx0), max(0, wy0), min(Ws, x1 + E), min(Hs, y1 + E)
@@ -296,8 +314,14 @@ def cmd_read(a):
     d = OUT / a.name
     print(run([PY, str(PB / "tools" / "gcanvas.py"), "read", str(img), "--spec", str(spec_f), "--out", str(d / "read"), "--keep-dots", "--colors", "32"]))
     info = json.loads((d / "read" / "info.json").read_text(encoding="utf-8"))
+    # an image that is not at the canvas resolution is never used (never shrunk or re-read on another grid): resend until it is
     if info.get("split", 1) != 1:
-        sys.exit("Gemini split the cells in half. Resend the same canvas.")
+        sys.exit("REJECTED: Gemini split the cells in half (drawn at another resolution than the canvas). Resend the same canvas in a new chat.")
+    if not info.get("grid_ok") or min(info.get("on_grid") or [0]) < 0.9:
+        sys.exit(f"REJECTED: off grid (on-grid edges {info.get('on_grid')}, need 0.9), not drawn at the canvas resolution. Resend the same canvas in a new chat.")
+    w = pxcanvas.check_result(info["image"][0], job.get("out_px"), spec["cells"][0])
+    if w:
+        print("Note: " + w)
     sheet = np.array(Image.open(d / "read" / "sheet.png").convert("RGBA"))
     ref = np.array(Image.open(job["ref"]).convert("RGBA"))
     iou, same = ref_match(sheet, spec, ref)
@@ -361,9 +385,7 @@ def cmd_read(a):
         print("qa: " + animqa.fmt(qa))
     for n in notes:
         print("Note: " + n)
-    if not info.get("grid_ok"):
-        print("Note: off grid. Resend the same canvas.")
-    elif iou < 0.6:
+    if iou < 0.6:
         print("Note: Gemini changed the reference frame a lot; the character may drift. Compare the check image and resend if it does.")
 
 
@@ -383,6 +405,10 @@ def main():
     s.add_argument("--poses", help="custom comma-separated mannequin poses instead of --action (see gcanvas.py)")
     s.add_argument("--subject", help="short English description of the character (helps Gemini keep details)")
     s.add_argument("--ms", type=int, help="GIF frame time (default per action)")
+    s.add_argument("--stand-height", type=int, help="standing height of the mannequins in cells (default: the reference height; "
+                   "set it when the reference itself is crouched)")
+    s.add_argument("--out-px", type=pxcanvas.out_px_arg, default=1024,
+                   help="size of the images Gemini returns on the account in use: 1024 (default) or 2048 (Google membership account)")
     s.set_defaults(fn=cmd_prep)
     s = sub.add_parser("read", help="read the Gemini image into a sprite sheet and GIF")
     s.add_argument("name")

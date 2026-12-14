@@ -6,7 +6,11 @@
   python tools/gemini_pixel.py read <name> [--image <downloaded.png>]
      → Test/out/gemini/pixel/<name>/<name>_NxN.png (1x, transparent), _x<k>.png (preview), info.json
 
-N and the canvas (Gemini returns 1024–2048 px images):
+--out-px 1024|2048: the size of the images Gemini returns on the account (check the plan first, SKILL.md step 2.1).
+Result cells = out_px / canvas cells. 128 cells are 8 px (1024) or 16 px (2048); 256 cells are 4 px on a 1024 px result
+(often slightly off the grid) and 8 px on a 2048 px result (clean in tests). read warns when the image size differs.
+
+N and the canvas (uploaded at 2048 px):
   N = 128 → the whole canvas is 128 cells (16 px each)    N = 256 → the whole canvas is 256 cells (8 px each)
   N < 128 → N×N frame in the middle of a 128-cell canvas   128 < N < 256 → N×N frame in the middle of a 256-cell canvas
   With a sample: N ≤ 10 → 32-cell canvas (64 px cells), N ≤ 24 → 64-cell canvas (32 px cells).
@@ -28,6 +32,9 @@ import numpy as np
 from PIL import Image
 
 LAB = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAB))
+from pxlab import canvas as pxcanvas  # noqa: E402
+
 PY = sys.executable
 WORK = Path(os.environ.get("PIXELBANANA_WORK") or LAB / "Test")   # run outputs go under lab/Test (PIXELBANANA_WORK overrides it)
 TPL = WORK / "templates" / "gemini"          # canvases and specs (.json)
@@ -192,6 +199,8 @@ def cmd_prep(a):
     gh = max(4, round(n * hr)) if guide else 0
     if n > 128 and a.exemplar == "auto" and guide:
         gh = round(n * (0.86 if a.kind == "object" else 0.82))      # keep it within 236 cells so 512 tiles overlap when scaled up
+    if getattr(a, "height", None) and guide:
+        gh = max(4, min(n - 2, a.height))
     foot = max(1, round(n * fr)) if guide else 0
     if a.kind == "object":
         foot = (n - gh) // 2
@@ -230,7 +239,11 @@ def cmd_prep(a):
     print(r.stdout.strip())
     spec = json.loads((TPL / f"{a.name}.json").read_text(encoding="utf-8"))
     spec["pixel_job"] = {"n": n, "kind": a.kind, "subject": a.subject, "target_frame": len(spec["frames"]) - 1, "exemplar": bool(a.exemplar),
-                         "place": place if a.exemplar else None}
+                         "place": place if a.exemplar else None, "out_px": a.out_px}
+    print(f"canvas {cells} cells ({px} px each uploaded, {pxcanvas.cell_px(cells, a.out_px):g} px each in a {a.out_px} px result)")
+    w = pxcanvas.warn(cells, a.out_px)
+    if w:
+        print("Note: " + w)
     (TPL / f"{a.name}.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
     text = (swap_prompt(n, cells, px, a.kind, a.subject, rects is None, gh, default_ex, detail) if swap
             else prompt_text(a.name, n, cells, px, a.kind, a.subject, rects, gh, bool(a.exemplar)))
@@ -293,16 +306,24 @@ def cmd_read(a):
     (out / "result.json").write_text(json.dumps(verdict, indent=1), encoding="utf-8")
     print(f"\nresult: {res}  ({frame.size[0]}x{frame.size[1]} cells, drawing {verdict['content'][0]}x{verdict['content'][1]} cells, {verdict['colors']} colors)")
     print(f"preview: {out / (a.name + f'_x{k}.png')}")
+    w = pxcanvas.check_result(info["image"][0], job.get("out_px"), spec["cells"][0])
+    if w:
+        print("Note: " + w)
+    # A result drawn at another cell size than the canvas is never accepted (never shrunk or re-read on another grid):
+    # the tool exits with an error and the same canvas must be sent again until it comes back at the canvas resolution.
     if split != 1:
-        print("Note: Gemini split the cells in half, so the image was read at 2N. Resend with a sample (--exemplar).")
-    elif not info.get("grid_ok"):
-        print("Note: off grid. " + (f"Redraw it using this image as a draft: python tools/tile512.py fix {a.name}" if n > 128 else "Resend the same canvas."))
+        sys.exit("REJECTED: Gemini split the cells in half (drawn at another resolution than the canvas). "
+                 "Do not use or resize this image: resend the same canvas in a new chat (with a sample, --exemplar, if it keeps happening).")
+    elif not info.get("grid_ok") or min(info.get("on_grid") or [0]) < 0.9:
+        if n > 128:
+            sys.exit(f"REJECTED: off grid. Do not use or resize this image: resend the same canvas, or redraw it from this draft: python tools/tile512.py fix {a.name}")
+        sys.exit("REJECTED: off grid (drawn at another cell size than the canvas). Do not use or resize this image: resend the same canvas in a new chat.")
     elif n > 128 and job.get("place") != "draft":
         verdict["even"] = even_share(arr)
         (out / "result.json").write_text(json.dumps(verdict, indent=1), encoding="utf-8")
         print(f"pixel clumping: {verdict['even'][0]:.0%} (x) / {verdict['even'][1]:.0%} (y) of color changes fall on even cells (about 50% is normal)")
         if min(verdict["even"]) > 0.62:
-            print("Note: most pixels are clumped 2×2. It is really a half-size drawing; resend the same canvas.")
+            sys.exit("REJECTED: most pixels are clumped 2×2. It is really a half-size drawing; resend the same canvas.")
 
 
 def main():
@@ -315,6 +336,9 @@ def main():
     s.add_argument("--kind", choices=list(GUIDE), default="character")
     s.add_argument("--exemplar", default="auto", help="finished 1x PNG. auto (default) = pick an axe from templates/gemini/exemplars/, proven = samples with a track record, none = no sample")
     s.add_argument("--place", choices=["swap", "beside"], help="where the sample goes: swap = in the drawing spot, to be replaced (default for auto), beside = to the left (default otherwise)")
+    s.add_argument("--height", type=int, help="character/mannequin height in cells (default: about 0.9 N); use it to keep one scale across poses in a wider frame")
+    s.add_argument("--out-px", type=pxcanvas.out_px_arg, default=1024,
+                   help="size of the images Gemini returns on the account in use: 1024 (default) or 2048 (Google membership account; SKILL.md step 2.1 checks it)")
     s = sub.add_parser("read")
     s.add_argument("name")
     s.add_argument("--image", help="a Gemini image you already have (default: import the newest one from Downloads)")

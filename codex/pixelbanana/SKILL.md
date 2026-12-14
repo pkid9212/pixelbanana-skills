@@ -26,6 +26,7 @@ Do these in order; skip any that already passed in this conversation; stop if on
 
 1. **Python 3.11+ with numpy, pillow, scipy:** `python -c "import sys,numpy,PIL,scipy;print('ok',sys.version.split()[0])"`. If a package is missing, **ask** before `python -m pip install -r "$LAB/requirements.txt"`.
 2. **Chrome:** this needs the ChatGPT desktop app with **Computer Use → Chrome** and the ChatGPT Chrome extension installed (the built-in browser cannot attach files). If you cannot control Chrome, stop and tell the user to set it up. In the extension's Details page, **Allow access to file URLs** should be on so it can attach local files.
+3. **Gemini sign-in and plan → `OUT_PX`:** open the first tab as in step 2.1 (keep it for the first image) and look at the page: a Google AI plan account (the account menu / avatar label says "Google 멤버십", no 업그레이드 button) returns **2048 px** images; a free account (업그레이드 button at the top) returns **1024 px**. Unsure → 1024. Pass it as `--out-px` in step 1. Result cells = OUT_PX / canvas cells: 8 px or more stays on the grid, 4 px (256 cells on a 1024 px account) often drifts off it. `read` warns when an image comes back at another size: use that size from then on.
 
 ## 0. Inputs
 
@@ -36,13 +37,14 @@ Do these in order; skip any that already passed in this conversation; stop if on
 | `--kind` | `character` (side view facing right) · `front` · `object` · `free` | people and animals → character, things → object |
 | `--exemplar` | `auto` · `proven` · `none` · a finished 1x PNG | `auto` |
 | name | lowercase letters, digits, underscores; never reuse | `gp_<subject>_<N>` |
+| `--out-px` | `1024` or `2048`, from pre-check 3 | 1024 |
 
 Ask only when something truly cannot be decided. 257–511 is not supported. `proven` and your own PNG are placed beside the drawing spot; to keep a character's look across poses, pass a finished result as `--exemplar`.
 
 ## 1. Make the canvas and prompt
 
 ```bash
-python "$LAB/tools/gemini_pixel.py" prep <name> <N> "<subject>" --kind <kind> [--exemplar proven|none|<1x PNG>] [--place swap|beside]
+python "$LAB/tools/gemini_pixel.py" prep <name> <N> "<subject>" --kind <kind> --out-px <OUT_PX> [--exemplar proven|none|<1x PNG>] [--place swap|beside]
 ```
 
 Prints the canvas and prompt paths and the prompt. For N = 512 the name becomes `<name>_256`. Look at the `_1x.png` canvas once to check the frame and the sample.
@@ -95,7 +97,7 @@ Reads, checks and merges the image just downloaded, then prints the next tile's 
 
 - Look at the preview: did it leave the frame, is it the requested size, is any background or sample left, and for 512, are seams visible (zoom into thin parts like hands and staffs)?
 - `ON GRID` with on-grid edges ≥ 0.9 → success. For 129+ cells, "pixel clumping" around 50% is normal; both above 62% means a half-size drawing.
-- Cells split in half (read as 2N×2N), clumping, cut off at the frame, or `OFF GRID` at ≤ 128 → resend the same canvas once. Off grid at 129+ → `fix` (3b).
+- Cells split in half, clumping, or `OFF GRID` at ≤ 128 → `read` exits with `REJECTED`: never shrink or adjust that image; resend the same canvas until it comes back at the canvas resolution (tell the user if it keeps failing). Off grid at 129+ → resend or `fix` (3b). Cut off at the frame → resend.
 - Tell the user, in their language: the 1x PNG path, size in cells, color count, grid verdict, and the preview. On failure, say which step stopped and why.
 - Close the tabs you opened once every download is done.
 

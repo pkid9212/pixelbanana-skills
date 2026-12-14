@@ -58,6 +58,43 @@ POSES = {
 }
 
 
+# Low iaido dash, facing right (the right side faces the camera; the sword hangs on the far, left hip). Lengths are fractions of the standing height.
+LOWRUN = {
+    "lean": 32.0,                  # upper body tilted forward (degrees)
+    "swing": 40.0, "knee": 38.0, "fold": 78.0,   # thigh swing; knee bend kept in every frame; extra fold of the swinging leg
+    "mouth": (0.24, -0.04),        # scabbard mouth (koiguchi) relative to the hip, in front of the belly: the left hand holds it
+    "hilt_up": 25.0,               # hilt rises forward this many degrees above horizontal
+    "grip": 0.17,                  # the right hand holds the hilt this far from the mouth (clearly ahead of the left hand)
+    "hilt": 0.25, "scabbard": 0.62, "scabbard_down": 14.0,  # hilt length; scabbard length and droop behind the hip
+    "key_front": (58.0, 12.0),     # key pose: near leg reaching far forward, knee bent, foot planted ahead
+    "key_back": (-42.0, -82.0),    # key pose: far leg stretched back, the foot pushing off behind
+}
+SWORD = (66, 66, 78)
+BLADE = (70, 120, 190)   # the bare (drawn) blade: blue so it never reads as the scabbard
+
+# Iaido draw with a horizontal cut (nukitsuke), facing right. grip = right-hand target relative to the hip (heights, y down);
+# blade = (degrees, 0 = pointing forward, + = up; length in heights). Seen from the side, a blade pointing across the body looks short.
+IAI = {
+    1: {"stage": "sheathed", "lean": 30.0, "mouth": (0.22, -0.04), "grip": None, "legs": ((60.0, -25.0), (-40.0, -50.0))},
+    2: {"stage": "half", "behind": True, "lean": 28.0, "mouth": (0.08, -0.02), "grip": (0.44, -0.14), "legs": ((60.0, -25.0), (-40.0, -50.0))},
+    3: {"stage": "drawn", "behind": True, "lean": 24.0, "mouth": (0.10, -0.02), "grip": (0.44, -0.22), "blade": (-8.0, 0.34), "legs": ((68.0, -12.0), (-42.0, -54.0))},
+    4: {"stage": "drawn", "lean": 22.0, "mouth": (0.08, -0.02), "grip": (0.52, -0.24), "blade": (2.0, 0.64), "legs": ((70.0, -5.0), (-42.0, -52.0))},
+    5: {"stage": "drawn", "lean": 20.0, "mouth": (0.08, -0.02), "grip": (0.42, -0.16), "blade": (176.0, 0.58), "legs": ((70.0, -5.0), (-42.0, -52.0))},
+}
+DEBUG_MARKS = False   # set True to dot the hand targets of lowrun poses (inspection sheets only, never for Gemini)
+
+
+def two_bone(sx, sy, tx, ty, l1, l2):
+    """Arm angles (degrees, 0 = down, + = forward) that put the hand on (tx, ty), the elbow bent back."""
+    dx, dy = tx - sx, ty - sy
+    dist = min(math.hypot(dx, dy), (l1 + l2) * 0.999)
+    base = math.atan2(dx, dy)
+    alpha = math.acos(max(-1.0, min(1.0, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))))
+    a1 = base - alpha
+    ex, ey = sx + math.sin(a1) * l1, sy + math.cos(a1) * l1
+    return math.degrees(a1), math.degrees(math.atan2(tx - ex, ty - ey))
+
+
 def cycle_pose(k: int, n: int, swing: float = 26.0, bend: float = 46.0, arm: float = 22.0):
     """Pose k of a walk cycle split into n frames. 0 = the near leg just planted forward."""
     t = 2 * math.pi * k / n
@@ -77,6 +114,29 @@ def pose_of(name: str):
     if name.startswith("run"):  # run6_2 = frame 2 of a 6-frame run (wider stride, higher knees, bigger arm swing)
         n, k = name[3:].split("_")
         return cycle_pose(int(k), int(n), swing=42.0, bend=90.0, arm=50.0)
+    if name.startswith("lowrunkey"):  # lowrunkey[_sword]: key pose of the low dash, widest stride (front leg planted far ahead)
+        return {"near_leg": LOWRUN["key_front"], "far_leg": LOWRUN["key_back"], "sword": name.endswith("_sword")}
+    if name.startswith("iai") and name[3:].isdigit():  # iai1..iai5: draw and horizontal cut, see IAI
+        f = IAI[int(name[3:])]
+        return {"near_leg": f["legs"][0], "far_leg": f["legs"][1], "sword": True, "iai": f}
+    if name.startswith("lowrunlegs_"):  # lowrunlegs_<near thigh>_<near shin>_<far thigh>_<far shin>[_sword]: explicit leg angles, m = minus
+        parts = name.removesuffix("_sword").split("_")[1:5]
+        a = [float(v.replace("m", "-")) for v in parts]
+        return {"near_leg": (a[0], a[1]), "far_leg": (a[2], a[3]), "sword": name.endswith("_sword")}
+    if name.startswith("lowrun"):  # lowrun6_2[_sword]: low iaido dash, see LOWRUN; _sword also draws the sheathed sword
+        spec, sword = name[6:].removesuffix("_sword"), name.endswith("_sword")
+        n, k = spec.split("_")
+        t = 2 * math.pi * int(k) / int(n)
+
+        def leg(ph):   # knees stay bent through the stance (low hips); the swing leg folds high
+            th = LOWRUN["swing"] * math.cos(ph)
+            return (th, th - LOWRUN["knee"] - LOWRUN["fold"] * max(0.0, -math.sin(ph)))
+        return {"near_leg": leg(t), "far_leg": leg(t + math.pi), "sword": sword}
+    if name.startswith("sprint"):  # sprint6_2: a run leaning forward, arms held still at the hip (hands on a sheathed sword)
+        n, k = name[6:].split("_")
+        near_leg, far_leg, _, _ = cycle_pose(int(k), int(n), swing=44.0, bend=95.0)
+        # near (left) arm holds the scabbard at the hip; far (right) arm reaches across to the hilt in front of the hip
+        return near_leg, far_leg, (-6, 60), (28, 95), 26.0
     return POSES[name]
 
 
@@ -94,7 +154,7 @@ def mannequin(h: int, pose: str = "stand", front: bool = False, _ref: bool = Fal
     Every pose uses the scale at which the standing pose is exactly h cells tall, so crouches are shorter and raised arms reach higher.
     The image keeps the standing ground line at its bottom (lifted feet leave a gap) and is centered on the body, so poses line up in frames."""
     S = 4  # draw large, then shrink (edges land on whole cells)
-    W = int(h * 1.3) * S
+    W = int(h * 2.0) * S   # wide enough for a drawn blade held at arm's length (the result is cropped to the drawing)
     H = int(h * 1.15) * S
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -129,17 +189,90 @@ def mannequin(h: int, pose: str = "stand", front: bool = False, _ref: bool = Fal
             al = 0.34 * u * (0.82 if sx == reach else 1.0)    # the reaching arm is shorter
             limb(cx + sx * (tw / 2 + 0.04 * u), neck + 0.06 * u, (sx * 3,), al, 0.085 * u, NEAR if sx == reach else col)
         d.rounded_rectangle([cx - tw / 2, neck, cx + tw / 2, hip + 0.03 * u], radius=0.05 * u, fill=BODY)
-    else:
-        near_leg, far_leg, near_arm, far_arm = pose_of(pose)
+    elif isinstance(pose_of(pose), dict):
+        p = pose_of(pose)
+        iai = p.get("iai")   # sword-draw poses: lean, scabbard mouth, right-hand target and blade per frame
+        lean = math.radians(iai["lean"] if iai else LOWRUN["lean"])
         tw = 0.24 * u
+        trunk = hip - neck
+        sx, sy = cx + math.sin(lean) * trunk, hip - math.cos(lean) * trunk
+        hx, hy = cx + math.sin(lean) * (trunk + head_r), hip - math.cos(lean) * (trunk + head_r)
+        mouth = iai["mouth"] if iai else LOWRUN["mouth"]
+        mx, my = cx + mouth[0] * u, hip + mouth[1] * u          # scabbard mouth: left hand
+        hu = math.radians(LOWRUN["hilt_up"])
+        gx, gy = mx + math.cos(hu) * LOWRUN["grip"] * u, my - math.sin(hu) * LOWRUN["grip"] * u   # right hand on the hilt
+        stage = iai["stage"] if iai else "sheathed"
+        if iai and iai.get("grip"):
+            gx, gy = cx + iai["grip"][0] * u, hip + iai["grip"][1] * u
+        arm = 0.16 * u
+        sd, sw = math.radians(LOWRUN["scabbard_down"]), int(0.04 * u)
+        limb(cx, hip, p["far_leg"], leg, 0.115 * u, FAR, foot=True)
+        if p["sword"]:   # the scabbard runs behind the body: the torso and the near leg cover it
+            d.line([(mx, my), (mx - math.cos(sd) * LOWRUN["scabbard"] * u, my + math.sin(sd) * LOWRUN["scabbard"] * u)], fill=SWORD, width=sw)
+        behind = bool(iai and iai.get("behind"))
+        if behind:   # the blade still on the far (left) side: drawn before the torso so the body covers it
+            rx0, ry0 = sx - 0.01 * u, sy + 0.07 * u
+            a1, a2 = (math.radians(v) for v in two_bone(rx0, ry0, gx, gy, arm, arm))
+            hxb, hyb = rx0 + (math.sin(a1) + math.sin(a2)) * arm, ry0 + (math.cos(a1) + math.cos(a2)) * arm
+            if stage == "half":
+                d.line([(hxb, hyb), (mx, my)], fill=BLADE, width=max(1, int(sw * 0.7)))
+            else:
+                ba, bl = math.radians(iai["blade"][0]), iai["blade"][1] * u
+                d.line([(hxb, hyb), (hxb + math.cos(ba) * bl, hyb - math.sin(ba) * bl)], fill=BLADE, width=max(1, int(sw * 0.7)))
+        d.line([(cx, hip + 0.02 * u), (sx, sy + 0.04 * u)], fill=BODY, width=int(tw))
+        for px, py in ((cx, hip + 0.02 * u), (sx, sy + 0.04 * u)):
+            d.ellipse([px - tw / 2, py - tw / 2, px + tw / 2, py + tw / 2], fill=BODY)
+        limb(cx, hip, p["near_leg"], leg, 0.125 * u, NEAR, foot=True)
+        if p["sword"]:   # the mouth sticks out in front of the belly
+            d.line([(mx, my), (mx - math.cos(sd) * 0.05 * u, my + math.sin(sd) * 0.05 * u)], fill=SWORD, width=sw)
+            if stage == "sheathed":   # the hilt sticks out of the mouth
+                d.line([(mx, my), (mx + math.cos(hu) * LOWRUN["hilt"] * u, my - math.sin(hu) * LOWRUN["hilt"] * u)], fill=SWORD, width=int(sw * 0.8))
+        # facing right, the character's right side faces the camera: the near (light) arm is the right arm
+        lx, ly = sx + 0.01 * u, sy + 0.07 * u
+        limb(lx, ly, two_bone(lx, ly, mx, my, arm, arm), 2 * arm, 0.08 * u, FAR)          # left arm, far side: scabbard mouth
+        rx, ry = sx - 0.01 * u, sy + 0.07 * u
+        if stage == "half" and not behind:   # half drawn: the bare blade runs from the right hand back into the scabbard mouth
+            ex, ey = gx, gy
+            d.line([(ex, ey), (mx, my)], fill=BLADE, width=max(1, int(sw * 0.7)))
+        hx2, hy2 = limb(rx, ry, two_bone(rx, ry, gx, gy, arm, arm), 2 * arm, 0.085 * u, NEAR)   # right arm, near side: hilt
+        if stage == "half":   # the hilt sticks out ahead of the hand
+            d.line([(hx2, hy2), (hx2 + (hx2 - mx) / max(1e-6, math.hypot(hx2 - mx, hy2 - my)) * 0.09 * u,
+                                 hy2 + (hy2 - my) / max(1e-6, math.hypot(hx2 - mx, hy2 - my)) * 0.09 * u)], fill=SWORD, width=int(sw * 0.8))
+        if stage == "drawn":   # the bare blade leaves the hand at iai["blade"] = (degrees, 0 = forward, + = up; length in heights)
+            ba, bl = math.radians(iai["blade"][0]), iai["blade"][1] * u
+            d.line([(hx2, hy2), (hx2 - math.cos(ba) * 0.12 * u, hy2 + math.sin(ba) * 0.12 * u)], fill=SWORD, width=int(sw * 0.8))   # hilt behind the hand
+            if not behind:
+                d.line([(hx2, hy2), (hx2 + math.cos(ba) * bl, hy2 - math.sin(ba) * bl)], fill=BLADE, width=max(1, int(sw * 0.7)))
+        if DEBUG_MARKS:   # inspection only: red = left hand on the scabbard mouth, cyan = right hand on the hilt
+            for (px, py), col in (((mx, my), (230, 60, 60)), ((gx, gy), (60, 210, 230))):
+                d.ellipse([px - 0.03 * u, py - 0.03 * u, px + 0.03 * u, py + 0.03 * u], fill=col)
+        top = hy - head_r
+        cx_head = hx
+    else:
+        near_leg, far_leg, near_arm, far_arm, *rest = pose_of(pose)
+        lean = math.radians(rest[0]) if rest else 0.0    # forward lean of the upper body (0 = upright)
+        arm_angles = lambda a: a if isinstance(a, tuple) else (a, a + 14)
+        tw = 0.24 * u
+        trunk = hip - neck
+        sx, sy = cx + math.sin(lean) * trunk, hip - math.cos(lean) * trunk           # shoulders
+        hx, hy = cx + math.sin(lean) * (trunk + head_r), hip - math.cos(lean) * (trunk + head_r)  # head centre
         limb(cx, hip, far_leg, leg, 0.115 * u, FAR, foot=True)
-        limb(cx + 0.01 * u, neck + 0.07 * u, (far_arm, far_arm + 14), 0.32 * u, 0.08 * u, FAR)
-        d.rounded_rectangle([cx - tw / 2, neck, cx + tw / 2, hip + 0.04 * u], radius=0.06 * u, fill=BODY)
+        limb(sx + 0.01 * u, sy + 0.07 * u, arm_angles(far_arm), 0.32 * u, 0.08 * u, FAR)
+        if lean:
+            d.line([(cx, hip + 0.02 * u), (sx, sy + 0.04 * u)], fill=BODY, width=int(tw))
+            for px, py in ((cx, hip + 0.02 * u), (sx, sy + 0.04 * u)):
+                d.ellipse([px - tw / 2, py - tw / 2, px + tw / 2, py + tw / 2], fill=BODY)
+        else:
+            d.rounded_rectangle([cx - tw / 2, neck, cx + tw / 2, hip + 0.04 * u], radius=0.06 * u, fill=BODY)
         limb(cx, hip, near_leg, leg, 0.125 * u, NEAR, foot=True)
-        limb(cx - 0.01 * u, neck + 0.07 * u, (near_arm, near_arm + 14), 0.32 * u, 0.085 * u, NEAR)
-    d.ellipse([cx - head_r, top, cx + head_r, top + 2 * head_r], fill=BODY)
+        limb(sx - 0.01 * u, sy + 0.07 * u, arm_angles(near_arm), 0.32 * u, 0.085 * u, NEAR)
+        top = hy - head_r
+        cx_head = hx
+    if front:
+        cx_head = cx
+    d.ellipse([cx_head - head_r, top, cx_head + head_r, top + 2 * head_r], fill=BODY)
     if not front:
-        d.polygon([(cx + head_r * 0.9, top + head_r * 0.9), (cx + head_r * 1.25, top + head_r * 1.15), (cx + head_r * 0.9, top + head_r * 1.35)], fill=BODY)  # nose = facing direction
+        d.polygon([(cx_head + head_r * 0.9, top + head_r * 0.9), (cx_head + head_r * 1.25, top + head_r * 1.15), (cx_head + head_r * 0.9, top + head_r * 1.35)], fill=BODY)  # nose = facing direction
     a = np.array(im)
     ys, xs = np.where(a[..., 3] > 0)
     if _ref:
@@ -147,7 +280,13 @@ def mannequin(h: int, pose: str = "stand", front: bool = False, _ref: bool = Fal
     s0, s1 = mannequin(h, "stand", front, _ref=True)       # standing pose: top of the head and ground line
     k = h / (s1 - s0)
     r = max(cx - xs.min(), xs.max() + 1 - cx)              # crop symmetrically around the body
-    a = a[ys.min():max(int(ys.max()) + 1, s1), max(0, int(cx - r)):int(math.ceil(cx + r))]
+    grounded = not front and isinstance(pose_of(pose), dict)   # low poses: the lowest foot stands on the ground line
+    bottom = int(ys.max()) + 1 if grounded else max(int(ys.max()) + 1, s1)
+    if not front and isinstance(pose_of(pose), dict) and pose_of(pose).get("iai"):
+        # sword-draw poses reach far forward only: crop the left edge at a fixed distance behind the hips (the same in every frame)
+        a = a[ys.min():bottom, max(0, int(min(xs.min(), cx - 0.55 * u))):int(xs.max()) + 1]
+    else:
+        a = a[ys.min():bottom, max(0, int(cx - r)):int(math.ceil(cx + r))]
     small = Image.fromarray(a).resize((max(1, round(a.shape[1] * k)), max(1, round(a.shape[0] * k))), Image.NEAREST)
     out = np.array(small)
     out[..., 3] = np.where(out[..., 3] > 0, 255, 0)
@@ -230,7 +369,7 @@ def cmd_make(a):
             base = g[:-2] if flip else g
             is_front = base in ("front", "back") or base.startswith("fwalk") or base.startswith("bwalk")
             pose = "stand" if base in ("front", "back") else ("fwalk" + base[5:] if base.startswith("bwalk") else base)
-            spr = mannequin(a.guide_h, pose, front=is_front)
+            spr = mannequin(getattr(a, "mannequin_h", 0) or a.guide_h, pose, front=is_front)
             if flip:
                 spr = spr[:, ::-1].copy()
         sh, sw = spr.shape[:2]
@@ -509,6 +648,7 @@ def main():
     s.add_argument("--gutter", type=int, default=2)
     s.add_argument("--guide", help="guide per frame: stand|front|walk1..4|none|<1x PNG> (comma-separated, cycled over the frames)")
     s.add_argument("--guide-h", type=int, default=0)
+    s.add_argument("--mannequin-h", type=int, default=0, help="standing height of mannequin guides (default: --guide-h)")
     s.add_argument("--foot", type=int, default=3, help="margin below the feet (cells)")
     s.add_argument("--silhouette", action="store_true", help="draw PNG guides as gray silhouettes")
     s.add_argument("--box", action="store_true", help="paint the frame gray even when it is the whole canvas")

@@ -7,7 +7,9 @@ Two Claude Code skills that make real pixel art with Nano Banana (Gemini image g
 | [`pixelbanana`](pixelbanana/SKILL.md) | one exact-size N×N pixel art image (8–256 or 512 cells) as a clean 1x PNG | `/pixelbanana 64 wandering merchant` |
 | [`pixelbanana-anim`](pixelbanana-anim/SKILL.md) | a sprite sheet + GIF of one character: walk, run, attack, jump, idle, front/back walk | `/pixelbanana-anim walk cycle for hero.png` |
 
-`pixelbanana-anim` reuses the tools of `pixelbanana`, so install both.
+| [`pixelbanana-video-anim`](pixelbanana-video-anim/SKILL.md) | 8 directions drawn in one image (3x3), animated by one Gemini video laid out 4x2 (every direction breathes 4 s, then walks 4 s), read back into idle + walk pixel GIFs and sheets | `/pixelbanana-video-anim 32 cute girl mage` |
+
+`pixelbanana-anim` reuses the tools of `pixelbanana`, so install both. `pixelbanana-video-anim` needs both of them.
 
 | 16×16 | 32×32 | 64×64 | 128×128 | 256×256 |
 |---|---|---|---|---|

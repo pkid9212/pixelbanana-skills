@@ -67,6 +67,17 @@ VID_TXT = {"C": "idles", "N": "walks away from the viewer (back view)", "NE": "w
            "SW": "walks toward the lower left", "W": "walks to the left (side view)", "NW": "walks toward the upper left"}
 VID_FACE = {"C": "the viewer", "N": "away from the viewer (back view)", "NE": "the upper right", "E": "right (side view)",
             "SE": "the lower right", "S": "the viewer (front view)", "SW": "the lower left", "W": "left (side view)", "NW": "the upper left"}
+# Idle motion (every idle prompt). Veo overdid "breathing" (heaving chest, the character growing and shrinking), so ask for a
+# small, slow upper-body rise only: the feet, legs and overall height stay fixed.
+IDLE_TXT = ("only the upper body (head, chest and shoulders) moves, slowly rising by about one pixel and settling back down "
+            "once every two seconds, a subtle and barely visible motion. The character's height and size stay exactly the same: "
+            "the feet stay planted, the legs and knees do not move, nothing stretches, squashes or grows, and there is no deep "
+            "breathing and no heaving chest. The motion is straight up and down only: no side-to-side sway, the body does not "
+            "lean, rock, tilt or shift to the left or right.")
+# Walk: every character keeps its own direction for the whole walk (Veo turned single directions, or all of them, toward
+# another side when the walk part only said "facing its own direction").
+WALK_KEEP = ("Each character walks toward its own direction for the whole walk and never turns its body or head toward "
+             "another direction.")
 KEYS = [(0, 255, 0), (0, 200, 255), (255, 0, 255), (255, 255, 255), (40, 40, 40)]   # flat key colours for the video background
 KEY_NAME = {(0, 255, 0): "bright green", (0, 200, 255): "bright cyan", (255, 0, 255): "magenta", (255, 255, 255): "white", (40, 40, 40): "dark gray"}
 
@@ -398,24 +409,24 @@ def video_prompt(job, v):
     if iw:   # every character: idle first, then walk in place
         face = "; ".join(f"{where(d)} faces {VID_FACE[d]}" for d in lay)
         parts.append(f"The video has two parts. Part 1, from 0 to {iw:g} seconds: every character stands idle on the spot, facing its "
-                     f"own direction ({face}), and only breathes: a slow, gentle breathing loop where the chest and shoulders rise and "
-                     "fall and the body bobs up and down very slightly, both feet planted. During the idle the head does not turn, the "
+                     f"own direction ({face}), in a calm, standard game idle: {IDLE_TXT} During the idle the head does not turn, the "
                      "character keeps looking straight ahead in its own direction and never looks around, the face stays the same apart from an occasional blink, and the arms and "
                      "the held items stay where they are; nothing else moves. "
                      f"Part 2, from {iw:g} seconds to the end: every character walks on the spot, as if on a treadmill, still facing its "
-                     "own direction, with a steady looping walk cycle (legs alternate, arms swing, a small bob). All characters switch "
+                     "own direction, with a steady looping walk cycle (legs alternate, arms swing, a small bob): "
+                     + "; ".join(f"{where(d)} {VID_TXT[d]}" for d in lay) + f". {WALK_KEEP} All characters switch "
                      f"from idle to walking at the same moment, at {iw:g} seconds.")
         idle, walk = [], []
     if idle:
-        parts.append(f"The {where('C')} character only breathes on the spot: the chest and shoulders gently rise and fall with a very "
-                     "small up and down bob, both feet planted, an occasional blink; the head does not turn and it does not look around.")
+        parts.append(f"The {where('C')} character stands in a calm, standard game idle on the spot: {IDLE_TXT} An occasional blink; "
+                     "the head does not turn and it does not look around.")
     if walk:
         if len(walk) == 1:
             subj = f"The {where(walk[0])} character walks"
         else:
             subj = ("The other " + NUM[len(walk)] if idle else "Every character") + " walk"
         parts.append(subj + " on the spot, as if on a treadmill, facing its own direction with a steady looping walk cycle "
-                     "(legs alternate, arms swing, a small bob): " + "; ".join(f"{where(d)} {VID_TXT[d]}" for d in walk) + ".")
+                     "(legs alternate, arms swing, a small bob): " + "; ".join(f"{where(d)} {VID_TXT[d]}" for d in walk) + ". " + WALK_KEEP)
     return (f"Animate this image as a pixel art sprite animation. It shows the same pixel art character{who} {arrange} "
             f"on a flat {v['key_name']} background. The camera stays completely still: no zoom, no pan, no camera shake, no cuts. "
             "Every character stays in its own place, keeps its size and keeps facing its own direction; nobody moves across the screen. "
